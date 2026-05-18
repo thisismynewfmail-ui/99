@@ -1,0 +1,11 @@
+# Python bytecode caches
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Flask session secret — generated at first run, must stay local.
+data/.session_secret
+
+# Editor/OS detritus
+.DS_Store
+*.swp
