@@ -117,6 +117,17 @@
                            placeholder="Pick any name — you can change it later.">
                     <small class="hint">This is the name the bot will answer to and refer to itself by.</small>
 
+                    <label class="field" style="margin-top: 18px;">Bot profile picture (optional)</label>
+                    <div class="pic-row" data-which="bot-signup">
+                        <div class="pic-preview" id="pic-preview-bot-signup" aria-label="Bot profile preview"></div>
+                        <div class="pic-controls">
+                            <button type="button" class="btn ghost" data-pic-pick="bot-signup">Choose image…</button>
+                            <button type="button" class="btn ghost" data-pic-remove="bot-signup" style="display:none;">Remove</button>
+                            <input type="file" accept="image/*" data-pic-input="bot-signup" hidden>
+                        </div>
+                    </div>
+                    <small class="hint">Skip this if you'd rather not — you can add or change it later.</small>
+
                     <div style="margin-top: 20px; display: flex; justify-content: space-between; gap: 10px;">
                         <button type="button" class="btn ghost" id="su-back-2">← Back</button>
                         <button type="button" class="btn primary" id="su-next-2">Continue →</button>
@@ -150,8 +161,34 @@
     </div>
 </div>
 
+<!--
+    Image-crop modal. Used on signup step 2 to frame the optional bot picture.
+-->
+<div class="modal-scrim crop-scrim" id="crop-scrim" aria-hidden="true">
+    <div class="modal-card crop-card" role="dialog" aria-labelledby="crop-title">
+        <div class="modal-head">
+            <span class="modal-ico" aria-hidden="true">＋</span>
+            <span id="crop-title">Frame your picture</span>
+        </div>
+        <div class="modal-body" style="padding-bottom: 4px;">
+            <p style="margin: 0 0 10px;">Drag the square to pick the crop. The handle in the corner resizes it.</p>
+            <div class="crop-stage" id="crop-stage">
+                <img id="crop-image" alt="">
+                <div class="crop-overlay" id="crop-overlay">
+                    <div class="crop-handle" id="crop-handle"></div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="btn ghost" id="crop-cancel">Cancel</button>
+            <button type="button" class="btn primary" id="crop-confirm">Use this crop</button>
+        </div>
+    </div>
+</div>
+
 <div class="scanlines" aria-hidden="true"></div>
 
+<script src="{{ url_for('static', filename='js/profile-pic.js') }}"></script>
 <script src="{{ url_for('static', filename='js/login.js') }}"></script>
 </body>
 </html>

@@ -32,8 +32,8 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from flask import (
-    Flask, Response, jsonify, redirect, render_template, request, session,
-    stream_with_context, url_for, abort
+    Flask, Response, jsonify, redirect, render_template, request, send_file,
+    session, stream_with_context, url_for, abort
 )
 
 from . import utils
@@ -338,6 +338,64 @@ def create_app(base_dir: str) -> Flask:
         # counter. Per-user only — never touches other users' folders.
         archived = utils.archive_messages(rec["username"])
         return jsonify({"ok": True, "archived": archived})
+
+    # Hard cap on stored profile image size to keep folders tidy. The
+    # client compresses to ~384x384 JPEG which lands well under this.
+    PROFILE_IMG_MAX_BYTES = 1_500_000  # 1.5 MB
+
+    @app.post("/api/user/profile_image")
+    def api_user_profile_image():
+        rec = _require_user()
+        if not rec:
+            return _json_error("Not logged in.", 401)
+        d = request.get_json(silent=True) or {}
+        which = (d.get("which") or "").strip().lower()
+        if which not in utils.PROFILE_IMG_KINDS:
+            return _json_error("which must be 'bot' or 'user'.")
+        data_url = d.get("data_url") or ""
+        blob = utils.decode_data_url(data_url)
+        if not blob:
+            return _json_error("Could not decode image data.")
+        if len(blob) > PROFILE_IMG_MAX_BYTES:
+            return _json_error("Image too large (must be under 1.5 MB after compression).")
+        # The client always uploads JPEG; accept PNG too but trust the
+        # extension is .jpg on disk (browsers don't care, decoders sniff).
+        ts = utils.save_profile_image(rec["username"], which, blob)
+        return jsonify({"ok": True, "which": which, "ts": ts})
+
+    @app.post("/api/user/profile_image/remove")
+    def api_user_profile_image_remove():
+        rec = _require_user()
+        if not rec:
+            return _json_error("Not logged in.", 401)
+        d = request.get_json(silent=True) or {}
+        which = (d.get("which") or "").strip().lower()
+        if which not in utils.PROFILE_IMG_KINDS:
+            return _json_error("which must be 'bot' or 'user'.")
+        path = utils.profile_image_path(rec["username"], which)
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+        rec[f"{which}_image_ts"] = 0
+        utils.save_user(rec)
+        return jsonify({"ok": True})
+
+    @app.get("/api/user/profile_image/<which>")
+    def api_user_profile_image_get(which):
+        rec = _require_user()
+        if not rec:
+            return _json_error("Not logged in.", 401)
+        if which not in utils.PROFILE_IMG_KINDS:
+            abort(404)
+        path = utils.profile_image_path(rec["username"], which)
+        if not os.path.exists(path):
+            abort(404)
+        # Browsers cache by URL; the client appends ?t=<bot_image_ts> so
+        # fresh uploads bypass the cache without us setting no-store.
+        return send_file(path, mimetype="image/jpeg",
+                         max_age=60 * 60 * 24 * 30)
 
     @app.get("/api/user/history")
     def api_user_history():

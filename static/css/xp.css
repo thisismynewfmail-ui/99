@@ -2720,6 +2720,110 @@ body.theme-dusk .dash-card::after {
 }
 
 /* =========================================================================
+   Profile picture widget
+   - Used in the signup wizard, settings drawer, and Destroy Mind rename
+     overlay. A round preview tile + Choose/Remove buttons. The matching
+     crop modal (.crop-card / .crop-stage) handles framing.
+   ========================================================================= */
+
+.pic-row {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    margin: 6px 0 2px;
+}
+.pic-preview {
+    flex: 0 0 64px;
+    width: 64px;
+    height: 64px;
+    border: 1px solid var(--rule);
+    border-radius: 50%;
+    background-color: var(--paper-deep);
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    position: relative;
+}
+.pic-preview::after {
+    /* Placeholder glyph: a quiet portrait silhouette when no image is set. */
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 50% 38%, var(--ink-faint) 0 22%, transparent 22%),
+        radial-gradient(ellipse at 50% 100%, var(--ink-faint) 0 28%, transparent 28%);
+    opacity: .55;
+    pointer-events: none;
+}
+.pic-preview.has-image::after { display: none; }
+.pic-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.pic-controls .btn { padding: 6px 12px; font-size: 12px; }
+
+/* Avatars in the chat stream become photo-bearing when an image is on file. */
+.msg .avatar.has-image {
+    background: var(--paper-deep);
+    overflow: hidden;
+    border-radius: 50%;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    margin-top: 4px;
+}
+.msg .avatar.has-image::before,
+.msg .avatar.has-image::after { display: none; }
+.msg .avatar.has-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* Crop modal. The stage is a square that pins the image and overlay. */
+.crop-card { width: min(420px, 100%); }
+.crop-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--paper-deep);
+    border: 1px solid var(--rule);
+    overflow: hidden;
+    margin: 4px 0 2px;
+    touch-action: none;
+    user-select: none;
+}
+.crop-stage img {
+    position: absolute;
+    top: 0; left: 0;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+.crop-overlay {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid var(--vermilion);
+    box-shadow: 0 0 0 9999px rgba(28, 24, 20, .42);
+    cursor: move;
+    touch-action: none;
+}
+.crop-handle {
+    position: absolute;
+    right: -8px;
+    bottom: -8px;
+    width: 16px;
+    height: 16px;
+    background: var(--paper-cool);
+    border: 1.5px solid var(--ink);
+    cursor: nwse-resize;
+    touch-action: none;
+}
+
+/* =========================================================================
    Reduce motion
    ========================================================================= */
 @media (prefers-reduced-motion: reduce) {

@@ -100,6 +100,31 @@
             <label class="field" for="set-bot-name">Bot's name</label>
             <input type="text" id="set-bot-name" value="{{ user.bot_name }}" maxlength="40">
             <small class="hint">Whatever you call it. The model will be told.</small>
+
+            <label class="field" style="margin-top: 14px;">Bot profile picture</label>
+            <div class="pic-row" data-which="bot">
+                <div class="pic-preview" id="pic-preview-bot" aria-label="Bot profile preview"></div>
+                <div class="pic-controls">
+                    <button type="button" class="btn ghost" data-pic-pick="bot">Choose image…</button>
+                    <button type="button" class="btn ghost" data-pic-remove="bot" style="display:none;">Remove</button>
+                    <input type="file" accept="image/*" data-pic-input="bot" hidden>
+                </div>
+            </div>
+            <small class="hint">Optional. Cropped to a square; stored only in your folder.</small>
+        </div>
+
+        <div class="section">
+            <h3>You</h3>
+            <label class="field">Your profile picture</label>
+            <div class="pic-row" data-which="user">
+                <div class="pic-preview" id="pic-preview-user" aria-label="Your profile preview"></div>
+                <div class="pic-controls">
+                    <button type="button" class="btn ghost" data-pic-pick="user">Choose image…</button>
+                    <button type="button" class="btn ghost" data-pic-remove="user" style="display:none;">Remove</button>
+                    <input type="file" accept="image/*" data-pic-input="user" hidden>
+                </div>
+            </div>
+            <small class="hint">Optional. Shown next to your messages.</small>
         </div>
 
         <div class="section">
@@ -163,11 +188,7 @@
             <span id="reset-warn-title">Destroy your companion's mind?</span>
         </div>
         <div class="modal-body">
-            <p>This will end the current conversation and archive its log
-            in your folder (you can find it as <span class="kbd">chat_NNN_TIMESTAMP.json</span>).</p>
-            <p>Afterwards, you'll be asked to rename your bot and pick a new
-            mood — the one your fresh companion will start out as.</p>
-            <p style="color: var(--ink-faint); font-size: 12px;">This applies to your account only. No one else's chats are touched.</p>
+            <p>This option will destroy all logs and memories for this companion. Afterwards, you'll be asked to rename your bot and pick a new mood to begin again.</p>
         </div>
         <div class="modal-actions">
             <button class="btn ghost" id="reset-cancel">Never mind</button>
@@ -193,6 +214,17 @@
             <label class="field" for="rename-bot-input">Bot's name</label>
             <input type="text" id="rename-bot-input" maxlength="40"
                    value="{{ user.bot_name }}" autocomplete="off">
+
+            <label class="field" style="margin-top: 18px;">Bot profile picture (optional)</label>
+            <div class="pic-row" data-which="bot-reset">
+                <div class="pic-preview" id="pic-preview-bot-reset" aria-label="Bot profile preview"></div>
+                <div class="pic-controls">
+                    <button type="button" class="btn ghost" data-pic-pick="bot-reset">Choose image…</button>
+                    <button type="button" class="btn ghost" data-pic-remove="bot-reset" style="display:none;">Remove</button>
+                    <input type="file" accept="image/*" data-pic-input="bot-reset" hidden>
+                </div>
+            </div>
+
             <div style="margin-top: 22px; display: flex; gap: 12px; justify-content: flex-end;">
                 <button class="btn primary" id="rename-continue">Continue →</button>
             </div>
@@ -226,6 +258,32 @@
     </div>
 </div>
 
+<!--
+    Image-crop modal. Shown after a file is chosen so the user can frame
+    the square crop themselves before it's compressed and uploaded.
+-->
+<div class="modal-scrim crop-scrim" id="crop-scrim" aria-hidden="true">
+    <div class="modal-card crop-card" role="dialog" aria-labelledby="crop-title">
+        <div class="modal-head">
+            <span class="modal-ico" aria-hidden="true">＋</span>
+            <span id="crop-title">Frame your picture</span>
+        </div>
+        <div class="modal-body" style="padding-bottom: 4px;">
+            <p style="margin: 0 0 10px;">Drag the square to pick the crop. The handle in the corner resizes it. Your picture is squared, scaled, and compressed before it leaves this page.</p>
+            <div class="crop-stage" id="crop-stage">
+                <img id="crop-image" alt="">
+                <div class="crop-overlay" id="crop-overlay">
+                    <div class="crop-handle" id="crop-handle"></div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn ghost" id="crop-cancel">Cancel</button>
+            <button class="btn primary" id="crop-confirm">Use this crop</button>
+        </div>
+    </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <div class="scanlines" aria-hidden="true"></div>
 
@@ -248,6 +306,7 @@ window.__APP__ = {
 </script>
 <script src="{{ url_for('static', filename='js/vendor/unicode-animations.global.js') }}"></script>
 <script src="{{ url_for('static', filename='js/thinking-indicator.js') }}"></script>
+<script src="{{ url_for('static', filename='js/profile-pic.js') }}"></script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
 </body>
 </html>

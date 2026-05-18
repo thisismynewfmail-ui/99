@@ -7,7 +7,9 @@ utils.py — shared helpers:
   - US zip-code → timezone resolver (built-in, no external API)
   - chat-template presets (Jinja) for ChatML / Qwen / Llama3 / Mistral / Alpaca
   - special-tag substitution in system messages
+  - profile image storage in per-user "profile_imgs" subfolder
 """
+import base64
 import os
 import json
 import threading
@@ -392,6 +394,10 @@ def default_user_record(username: str, name: str, email: str, password: str,
             "bubble_shape": "rounded",
         },
         "chat_count": 1,  # which numbered chat is currently active
+        # Last-modified timestamps for the saved profile images. 0 means none.
+        # Used as cache busters and as presence flags by the client.
+        "bot_image_ts": 0,
+        "user_image_ts": 0,
         "created": int(time.time()),
     }
 
@@ -440,8 +446,10 @@ def save_messages(username: str, messages: List[Dict[str, Any]]) -> None:
 def archive_messages(username: str) -> Optional[str]:
     """
     Rename the current chat log to chat_<N>_<timestamp>.json, bump the
-    user's chat_count, and start fresh. Returns the archived filename
-    (or None if there was nothing to archive).
+    user's chat_count, and start fresh. Also archives the bot's profile
+    image (bot_current.jpg → bot_<N>_<timestamp>.jpg) so each "mind reset"
+    keeps a snapshot of the companion's old face. Returns the archived
+    chat filename (or None if there was nothing to archive).
     """
     with _user_lock(username):
         path = chat_current_path(username)
@@ -457,9 +465,9 @@ def archive_messages(username: str) -> Optional[str]:
             except (json.JSONDecodeError, OSError, ValueError):
                 rec = None
 
+        ts = int(time.time())
         archived_name: Optional[str] = None
         if os.path.exists(path):
-            ts = int(time.time())
             archived_name = f"chat_{chat_n:03d}_{ts}.json"
             archived_path = os.path.join(user_dir(username), archived_name)
             try:
@@ -467,13 +475,114 @@ def archive_messages(username: str) -> Optional[str]:
             except OSError:
                 archived_name = None
 
+        # Same numbering scheme for the bot's profile image so the snapshot
+        # lines up with the chat it belonged to.
+        _archive_bot_image(username, chat_n, ts)
+
         # Always bump the counter so a fresh chat is "the next one" even if
         # the live file was empty / missing.
         if rec is not None:
             rec["chat_count"] = chat_n + 1
+            # The bot's saved image was just rolled into history, so the
+            # new companion starts faceless until the user picks a picture.
+            rec["bot_image_ts"] = 0
             rec.pop("messages", None)
             _write_user(username, rec)
         return archived_name
+
+
+# ---------------------------------------------------------------------------
+# Profile image IO
+#   - Stored per-user in <user_dir>/profile_imgs/
+#   - bot_current.jpg     the bot's current profile picture
+#   - user_current.jpg    the user's own profile picture
+#   - Old bot images are renamed to bot_<NNN>_<timestamp>.jpg by
+#     archive_messages, mirroring how chat logs are archived. The user's
+#     own picture is NOT archived on mind reset — the user is the same
+#     person across companions, only the bot turns over.
+# ---------------------------------------------------------------------------
+
+PROFILE_IMGS_DIRNAME = "profile_imgs"
+PROFILE_IMG_KINDS = ("bot", "user")
+
+
+def profile_imgs_dir(username: str) -> str:
+    return os.path.join(user_dir(username), PROFILE_IMGS_DIRNAME)
+
+
+def profile_image_path(username: str, which: str) -> str:
+    which = which if which in PROFILE_IMG_KINDS else "bot"
+    return os.path.join(profile_imgs_dir(username), f"{which}_current.jpg")
+
+
+def profile_image_exists(username: str, which: str) -> bool:
+    return os.path.exists(profile_image_path(username, which))
+
+
+def save_profile_image(username: str, which: str, jpeg_bytes: bytes) -> int:
+    """
+    Persist the given JPEG bytes as the user's `which` ("bot" or "user")
+    profile image. Returns the unix timestamp of the saved image so the
+    client can cache-bust against it.
+    """
+    if which not in PROFILE_IMG_KINDS:
+        raise ValueError(f"unknown profile image kind: {which}")
+    with _user_lock(username):
+        d = profile_imgs_dir(username)
+        os.makedirs(d, exist_ok=True)
+        path = profile_image_path(username, which)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(jpeg_bytes)
+        os.replace(tmp, path)
+        ts = int(time.time())
+
+        # Mirror the timestamp into user.json so the client knows whether
+        # an image exists without an extra HEAD request, and gets a
+        # natural cache-buster on every save.
+        rec_path = os.path.join(user_dir(username), "user.json")
+        if os.path.exists(rec_path):
+            try:
+                with open(rec_path, "r", encoding="utf-8") as f:
+                    rec = json.load(f)
+                rec[f"{which}_image_ts"] = ts
+                _write_user(username, rec)
+            except (json.JSONDecodeError, OSError):
+                pass
+        return ts
+
+
+def _archive_bot_image(username: str, chat_n: int, ts: int) -> Optional[str]:
+    """Rename bot_current.jpg → bot_<NNN>_<TS>.jpg if it exists."""
+    cur = profile_image_path(username, "bot")
+    if not os.path.exists(cur):
+        return None
+    archived_name = f"bot_{chat_n:03d}_{ts}.jpg"
+    archived_path = os.path.join(profile_imgs_dir(username), archived_name)
+    try:
+        os.replace(cur, archived_path)
+        return archived_name
+    except OSError:
+        return None
+
+
+def decode_data_url(data_url: str) -> Optional[bytes]:
+    """
+    Pull the bytes out of a `data:image/...;base64,...` URL. Returns None
+    if the URL isn't a recognized data URL.
+    """
+    if not data_url or not isinstance(data_url, str):
+        return None
+    if not data_url.startswith("data:"):
+        return None
+    try:
+        _, b64 = data_url.split(",", 1)
+    except ValueError:
+        return None
+    try:
+        return base64.b64decode(b64, validate=False)
+    except (ValueError, base64.binascii.Error):
+        return None
 
 
 def list_users() -> List[Dict[str, Any]]:

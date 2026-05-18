@@ -89,6 +89,11 @@
         clearMsgs();
         return true;
     }
+    // Optional bot profile picture on signup step 2.
+    if (window.ProfilePic) {
+        window.ProfilePic.register("bot-signup", {});
+    }
+
     document.getElementById("su-next-1")?.addEventListener("click", () => {
         if (validateStep1()) showSignupStep(2);
     });
@@ -151,6 +156,15 @@
         }
         const { data } = await postJSON("/api/signup", body);
         if (data.ok) {
+            // Session is now authenticated, so the optional bot picture
+            // can be uploaded to the same endpoint the settings drawer uses.
+            const pic = window.ProfilePic && window.ProfilePic.getDataUrl("bot-signup");
+            if (pic) {
+                try {
+                    await postJSON("/api/user/profile_image",
+                        { which: "bot", data_url: pic });
+                } catch (e) { /* non-fatal — user can re-upload later */ }
+            }
             if (data.first_admin) {
                 showNotice("Account created — you're the first user, so you've been made admin. Redirecting…");
             } else {

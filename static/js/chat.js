@@ -48,13 +48,28 @@
 
     // ---- Message rendering -------------------------------------------------
 
+    function profileImageUrl(which) {
+        // Cache-buster comes from user.json's per-image timestamp, which is
+        // bumped on every save. Returns "" if no image is on disk.
+        const ts = parseInt((which === "user")
+            ? (APP.user.user_image_ts || 0)
+            : (APP.user.bot_image_ts || 0), 10) || 0;
+        if (!ts) return "";
+        return `/api/user/profile_image/${which}?t=${ts}`;
+    }
+
     function makeMsg(role, content, ts) {
         const wrap = document.createElement("div");
         wrap.className = "msg " + role;
         const who = role === "user" ? APP.user.name :
             (APP.user.bot_name || "Companion");
+        const which = role === "user" ? "user" : "bot";
+        const imgUrl = profileImageUrl(which);
+        const avatarHtml = imgUrl
+            ? `<div class="avatar has-image"><img src="${escapeHTML(imgUrl)}" alt=""></div>`
+            : `<div class="avatar"></div>`;
         wrap.innerHTML = `
-            <div class="avatar"></div>
+            ${avatarHtml}
             <div class="bubble">
                 <div class="who">${escapeHTML(who)}</div>
                 <div class="content"></div>
@@ -63,6 +78,26 @@
         const contentEl = wrap.querySelector(".content");
         renderContent(contentEl, content || "");
         return wrap;
+    }
+
+    // Re-skin every currently rendered avatar for the given side. Called
+    // after a profile image is uploaded or removed so the existing chat
+    // history visually updates without a full reload.
+    function refreshAvatars(which) {
+        const sel = which === "user" ? ".msg.user .avatar" : ".msg:not(.user) .avatar";
+        const url = profileImageUrl(which);
+        document.querySelectorAll(sel).forEach((el) => {
+            el.innerHTML = "";
+            if (url) {
+                el.classList.add("has-image");
+                const img = document.createElement("img");
+                img.src = url;
+                img.alt = "";
+                el.appendChild(img);
+            } else {
+                el.classList.remove("has-image");
+            }
+        });
     }
 
     /**
@@ -609,6 +644,79 @@
         }, 600);
     });
 
+    // ---- Profile picture uploads ------------------------------------------
+    //
+    // Two widgets in the settings drawer: bot ("bot") and self ("user").
+    // A third instance ("bot-reset") lives on the rename overlay shown
+    // after Destroy Mind, so the user can pick the fresh companion's
+    // face as part of the same ritual.
+    async function uploadProfileImage(which, dataUrl) {
+        try {
+            const r = await fetch("/api/user/profile_image", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ which, data_url: dataUrl }),
+                credentials: "same-origin",
+            });
+            const d = await r.json();
+            if (!d.ok) {
+                showToast("Couldn't save image: " + (d.error || "unknown"), "bad");
+                return false;
+            }
+            // Bump the timestamp the chat client uses for cache busting.
+            if (which === "user") APP.user.user_image_ts = d.ts;
+            else APP.user.bot_image_ts = d.ts;
+            refreshAvatars(which);
+            return true;
+        } catch (e) {
+            showToast("Image upload failed.", "bad");
+            return false;
+        }
+    }
+
+    async function removeProfileImage(which) {
+        try {
+            const r = await fetch("/api/user/profile_image/remove", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ which }),
+                credentials: "same-origin",
+            });
+            const d = await r.json();
+            if (!d.ok) return false;
+            if (which === "user") APP.user.user_image_ts = 0;
+            else APP.user.bot_image_ts = 0;
+            refreshAvatars(which);
+            return true;
+        } catch (e) { return false; }
+    }
+
+    // Pre-populate the preview tile from any image already on file.
+    function seedPreview(slotKey, which) {
+        const url = profileImageUrl(which);
+        if (url && window.ProfilePic) {
+            // The preview reads a data URL, but a regular URL works too —
+            // setPreview just inlines it as background-image.
+            window.ProfilePic.setPreview(slotKey, url);
+        }
+    }
+
+    if (window.ProfilePic) {
+        window.ProfilePic.register("bot", {
+            onCropped: (dataUrl) => uploadProfileImage("bot", dataUrl),
+            onRemoved: () => removeProfileImage("bot"),
+        });
+        window.ProfilePic.register("user", {
+            onCropped: (dataUrl) => uploadProfileImage("user", dataUrl),
+            onRemoved: () => removeProfileImage("user"),
+        });
+        // "bot-reset" defers the upload until the user confirms continue,
+        // because the old image is archived by the server at reset time.
+        window.ProfilePic.register("bot-reset", {});
+        seedPreview("bot", "bot");
+        seedPreview("user", "user");
+    }
+
     // Zip
     const zipInput = document.getElementById("set-zip");
     let zipSaveTimer = null;
@@ -681,6 +789,13 @@
             closeWarn();
             return;
         }
+        // Server archived the bot's old image alongside the chat log; the
+        // new companion starts faceless until the user picks a picture.
+        APP.user.bot_image_ts = 0;
+        if (window.ProfilePic) {
+            window.ProfilePic.clearPreview("bot");
+            window.ProfilePic.clearPreview("bot-reset");
+        }
         chatBody.innerHTML = "";
         updateContext(0, contextSize, 0.8);
         closeWarn();
@@ -694,6 +809,20 @@
         const drawerBotInput = document.getElementById("set-bot-name");
         if (drawerBotInput) drawerBotInput.value = v;
         await saveSettings({ bot_name: v });
+
+        // If the user picked a fresh bot picture on the rename overlay,
+        // upload it now (the old image was archived server-side at reset
+        // time, so this becomes the new bot_current.jpg).
+        if (window.ProfilePic) {
+            const pic = window.ProfilePic.getDataUrl("bot-reset");
+            if (pic) {
+                await uploadProfileImage("bot", pic);
+                // Mirror it into the settings drawer preview so the user
+                // sees the same picture there afterward.
+                window.ProfilePic.setPreview("bot", pic);
+                window.ProfilePic.clearPreview("bot-reset");
+            }
+        }
         closeRename();
         openReselect();
     });
